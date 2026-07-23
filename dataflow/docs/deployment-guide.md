@@ -6,7 +6,7 @@
 cd dataflow/dataflow_framework
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
-python -m dataflow_framework.entrypoint \
+python -m entrypoint \
     --config=dataflow/configs/int/risk_team_jobs/table1_bq_to_gcs.yaml \
     --runner=DirectRunner
 ```
@@ -15,7 +15,7 @@ Requires GCP Application Default Credentials
 (`gcloud auth application-default login`) for any job whose source/target
 is BigQuery, or whose `tracking.auto_create_tables` provisions real
 tables. The GCS↔GCS code paths need no GCP credentials at all -- see
-`src/test/python/integration/test_gcs_to_gcs_end_to_end.py` for a fully
+`src/test/integration/test_gcs_to_gcs_end_to_end.py` for a fully
 local example.
 
 ## Publishing the library
@@ -66,4 +66,4 @@ airflow-orchestration.md.
 A team needing an extra connector/dependency not in the shared image can
 fork `team_wrapper/` into their own Flex Template rather than the shared
 one -- `main.py` is ~10 lines that just calls
-`dataflow_framework.entrypoint.main()`, so forking costs almost nothing.
+`entrypoint.main()`, so forking costs almost nothing.

@@ -10,13 +10,13 @@ Airflow's scheduler re-parses every DAG file on a short interval
 include large `controls`/`transformations` blocks) on every cycle is a
 standard Airflow anti-pattern. So generation is two steps:
 
-1. **`dataflow_framework/tooling/generate_dag_manifest.py`** (CI time, not
+1. **`tooling/generate_dag_manifest.py`** (CI time, not
    DAG-parse time) scans every `configs/<env>/<team>_jobs/*.yaml`,
    extracts only the `orchestration.airflow` block + job identity +
    tracking location, and writes one small `configs/<env>/dag_manifest.yaml`.
    Run it locally:
    ```bash
-   python -m dataflow_framework.tooling.generate_dag_manifest --env_dir=dataflow/configs/int
+   python -m tooling.generate_dag_manifest --env_dir=dataflow/configs/int
    ```
    Configs with no `orchestration.airflow` block, or that fail to parse
    (e.g. still-empty placeholder files), are skipped with a warning --

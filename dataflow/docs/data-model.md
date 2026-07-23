@@ -1,7 +1,7 @@
 # Data Model
 
 Three BigQuery tables, schema defined once in
-`dataflow_framework/tracking/schema.py`, **instantiated per team** in
+`tracking/schema.py`, **instantiated per team** in
 whatever dataset their own job config points at (`tracking.dataset`) --
 never a shared central dataset. `tracking/ensure.py` runs
 `CREATE TABLE IF NOT EXISTS` for all three on every job launch (guarded by

@@ -15,7 +15,7 @@ and GCS→BigQuery). Full reference docs live in `dataflow/docs/`.
 cd dataflow/dataflow_framework
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
-python -m pytest src/test/python/unit src/test/python/integration
+python -m pytest src/test/unit src/test/integration
 ```
 
 The integration test runs a full read → transform → controls → write →
@@ -26,7 +26,7 @@ credentials required) -- read it for a worked example of the public API.
 
 ```bash
 source .venv/bin/activate
-python -m dataflow_framework.entrypoint \
+python -m entrypoint \
     --config=configs/int/risk_team_jobs/table1_bq_to_gcs.yaml \
     --runner=DirectRunner
 ```
@@ -39,7 +39,7 @@ job's tracking tables in whatever dataset `tracking.dataset` points at.
 ## Library API
 
 ```python
-from dataflow_framework.entrypoint import run_pipeline
+from entrypoint import run_pipeline
 
 result = run_pipeline(
     "dataflow/configs/int/risk_team_jobs/table1_bq_to_gcs.yaml",

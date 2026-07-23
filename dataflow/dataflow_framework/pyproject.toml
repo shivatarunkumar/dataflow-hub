@@ -4,7 +4,19 @@ version = "0.1.0"
 description = "Centralized, config-driven Apache Beam framework for moving data between systems on Dataflow"
 authors = ["Dataflow Framework Maintainers"]
 packages = [
-    { include = "dataflow_framework", from = "src/main/python" },
+    { include = "config", from = "src/main" },
+    { include = "sources", from = "src/main" },
+    { include = "transforms", from = "src/main" },
+    { include = "controls", from = "src/main" },
+    { include = "targets", from = "src/main" },
+    { include = "load_pattern", from = "src/main" },
+    { include = "tracking", from = "src/main" },
+    { include = "reconciliation", from = "src/main" },
+    { include = "tooling", from = "src/main" },
+    { include = "orchestrator.py", from = "src/main" },
+    { include = "entrypoint.py", from = "src/main" },
+    { include = "run_context.py", from = "src/main" },
+    { include = "version.py", from = "src/main" },
 ]
 
 [tool.poetry.dependencies]

@@ -11,7 +11,7 @@
 # the License.
 """Dynamically generates one Airflow DAG per job entry in this
 environment's dag_manifest.yaml (see
-dataflow_framework/tooling/generate_dag_manifest.py). Deployed as a single
+dataflow_framework/src/main/tooling/generate_dag_manifest.py). Deployed as a single
 file to Composer's DAGs bucket -- see dataflow/docs/airflow-orchestration.md
 for the full design rationale (why a manifest instead of parsing every job
 config at DAG-parse time).

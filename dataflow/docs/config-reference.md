@@ -2,8 +2,8 @@
 
 Every job is one YAML file under `dataflow/configs/<env>/<team>_jobs/`,
 merged with that environment's `<env>.yaml` defaults (job values win). See
-`dataflow_framework/config/loader.py` for the merge and
-`dataflow_framework/config/schema.py` for the full dataclass model this
+`config/loader.py` for the merge and
+`config/schema.py` for the full dataclass model this
 document describes.
 
 Two full worked examples exist in this repo:

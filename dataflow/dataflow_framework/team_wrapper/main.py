@@ -17,7 +17,7 @@ dataflow/docs/deployment-guide.md.
 
 import logging
 
-from dataflow_framework.entrypoint import main
+from entrypoint import main
 
 if __name__ == "__main__":
   logging.getLogger().setLevel(logging.INFO)
