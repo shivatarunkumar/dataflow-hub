@@ -1,0 +1,14 @@
+# Environment-level defaults, shared by every job config under
+# configs/int/*_jobs/*.yaml. A job file overrides any of these it also
+# sets -- see dataflow_framework/config/loader.py for the merge logic.
+environment: "int"
+defaults:
+  run:
+    region: "us-central1"
+    temp_location: "gs://myorg-dataflow-int-tmp/tmp"
+    staging_location: "gs://myorg-dataflow-int-tmp/staging"
+  tracking:
+    # Default project for tracking tables. Dataset is deliberately NOT
+    # defaulted here -- each team must own that choice explicitly in
+    # their own job configs (see docs/data-model.md).
+    project: "myorg-dataflow-int"

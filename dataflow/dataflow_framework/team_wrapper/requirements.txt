@@ -1,0 +1,11 @@
+# Replace <YOUR_ARTIFACT_BUCKET> below once dataflow_framework is built and
+# published (see dataflow/docs/deployment-guide.md for the publish step).
+# For local/dev use, skip this file entirely and run:
+#   pip install -e dataflow/dataflow_framework
+apache-beam[gcp]==2.72.0
+google-cloud-bigquery>=3.25.0
+google-cloud-storage>=2.18.0
+pyarrow>=14.0.0
+pyyaml>=6.0.1
+jinja2>=3.1.4
+simpleeval>=1.0.3

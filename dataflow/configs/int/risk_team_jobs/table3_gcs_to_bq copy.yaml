@@ -1,0 +1,84 @@
+version: 1
+
+job:
+  name: "risk_table3_gcs_to_bq"
+  owner: "risk-team"
+  description: "Load reconciled orders extract files from GCS into BigQuery"
+
+run:
+  project: "myorg-dataflow-int"
+  service_account: "risk-dataflow-sa@myorg-dataflow-int.iam.gserviceaccount.com"
+
+tracking:
+  dataset: "risk_team_audit"
+  auto_create_tables: true
+
+source:
+  type: "gcs"
+  gcs:
+    input_path: "gs://risk-team-bucket/inbound/orders/*.csv"
+    format: "csv"
+    csv:
+      delimiter: ","
+      has_header: true
+    schema:
+      source: "explicit"
+      explicit_schema:
+        - { name: "order_id", type: "STRING" }
+        - { name: "cust_id", type: "STRING" }
+        - { name: "amount", type: "STRING" }
+        - { name: "order_ts", type: "STRING" }
+        - { name: "status", type: "STRING" }
+
+transformations:
+  - type: "cast"
+    column: "amount"
+    to_type: "float"
+
+target:
+  type: "bigquery"
+  bigquery:
+    table_ref: "myorg-dataflow-int:sales.orders_raw"
+    write_disposition: "WRITE_APPEND"
+    create_disposition: "CREATE_IF_NEEDED"
+    schema:
+      source: "explicit"
+      explicit_schema:
+        - { name: "order_id", type: "STRING" }
+        - { name: "cust_id", type: "STRING" }
+        - { name: "amount", type: "FLOAT" }
+        - { name: "order_ts", type: "TIMESTAMP" }
+        - { name: "status", type: "STRING" }
+
+load_pattern:
+  type: "full"
+
+controls:
+  on_failure: "quarantine"
+  rules:
+    - name: "order_id_not_null"
+      column: "order_id"
+      rule_type: "not_null"
+      severity: "fail"
+    - name: "amount_must_be_numeric"
+      column: "amount"
+      rule_type: "type_check"
+      expected_type: "float"
+      severity: "quarantine"
+
+reconciliation:
+  enabled: true
+  method: "row_count"
+
+orchestration:
+  airflow:
+    dag_id: "risk_table3_gcs_to_bq"
+    schedule_interval: "0 7 * * *"
+    start_date: "2026-01-01"
+    retries: 2
+    retry_delay_minutes: 5
+    sla_minutes: 60
+    depends_on: ["risk_table1_bq_to_gcs"]
+    tags: ["risk", "gcs", "bigquery", "daily"]
+    notify:
+      on_failure: { channel: "slack", target: "#risk-dataflow-alerts" }

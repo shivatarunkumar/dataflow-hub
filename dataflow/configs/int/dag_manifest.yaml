@@ -1,0 +1,43 @@
+environment: int
+jobs:
+- job_name: risk_table1_bq_to_gcs
+  dag_id: risk_table1_bq_to_gcs
+  config_path: dataflow/configs/int/risk_team_jobs/table1_bq_to_gcs.yaml
+  schedule_interval: 0 6 * * *
+  start_date: '2026-01-01'
+  retries: 2
+  retry_delay_minutes: 5
+  sla_minutes: 60
+  depends_on: []
+  tags:
+  - risk
+  - bigquery
+  - gcs
+  - daily
+  notify_on_failure:
+    channel: slack
+    target: '#risk-dataflow-alerts'
+  tracking_project: myorg-dataflow-int
+  tracking_dataset: risk_team_audit
+  audit_table: job_runs
+- job_name: risk_table3_gcs_to_bq
+  dag_id: risk_table3_gcs_to_bq
+  config_path: dataflow/configs/int/risk_team_jobs/table3_gcs_to_bq copy.yaml
+  schedule_interval: 0 7 * * *
+  start_date: '2026-01-01'
+  retries: 2
+  retry_delay_minutes: 5
+  sla_minutes: 60
+  depends_on:
+  - risk_table1_bq_to_gcs
+  tags:
+  - risk
+  - gcs
+  - bigquery
+  - daily
+  notify_on_failure:
+    channel: slack
+    target: '#risk-dataflow-alerts'
+  tracking_project: myorg-dataflow-int
+  tracking_dataset: risk_team_audit
+  audit_table: job_runs

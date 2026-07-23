@@ -1,0 +1,102 @@
+version: 1
+
+job:
+  name: "risk_table1_bq_to_gcs"
+  owner: "risk-team"
+  description: "Daily export of sales orders to GCS for downstream reporting"
+
+run:
+  project: "big-unison-357906"
+  service_account: "risk-dataflow-sa@myorg-dataflow-int.iam.gserviceaccount.com"
+
+tracking:
+  dataset: "risk_team_audit"
+  auto_create_tables: true
+
+source:
+  type: "bigquery"
+  bigquery:
+    mode: "table"
+    table_ref: "big-unison-357906.big-unison-357906.demo_dataset.demo_table"
+    row_restriction: "anzsic06 != 'NULL'"
+    selected_fields: ["anzsic06", "Area", "year", "geo_count", "ec_count", "id"]
+
+transformations:
+  - type: "rename"
+    column: "anzsic06"
+    to: "customer_full_name"
+  - type: "cast"
+    column: "Area"
+    to_type: "String"
+
+target:
+  type: "gcs"
+  gcs:
+    output_path: "gs://risk-team-bucket/exports/orders/"
+    format: "csv"
+    csv:
+      delimiter: ","
+    header:
+      enabled: true
+      placement: "same_file"
+      include_column_names: true
+      custom_lines:
+        - "EXTRACT_DATE={{ run_date }}"
+        - "SOURCE=bigquery:myorg-dataflow-int:sales.orders"
+    trailer:
+      enabled: true
+      placement: "separate_file"
+      separate_file_suffix: "_trailer"
+      template: "TRL|{{ record_count }}|{{ job_name }}|{{ extract_window_start }}|{{ extract_window_end }}"
+    schema:
+      source: "explicit"
+      explicit_schema:
+        - { name: "order_id"", "type: "STRING" }
+        - { name: "cust_id", type: "STRING" }
+        - { name: "amount", type: "FLOAT" }
+        - { name: "order_ts", type: "TIMESTAMP" }
+        - { name: "status", type: "STRING" }
+    naming:
+      file_prefix: "orders"
+
+load_pattern:
+  type: "date_range"
+  date_range:
+    column: "order_ts"
+    start_date: "2026-06-01"
+    end_date: "2026-06-30"
+
+controls:
+  on_failure: "quarantine"
+  rules:
+    - name: "cust_id_must_be_string"
+      column: "cust_id"
+      rule_type: "type_check"
+      expected_type: "string"
+      severity: "fail"
+    - name: "amount_must_be_numeric"
+      column: "amount"
+      rule_type: "type_check"
+      expected_type: "float"
+      severity: "quarantine"
+    - name: "order_id_not_null"
+      column: "order_id"
+      rule_type: "not_null"
+      severity: "fail"
+
+reconciliation:
+  enabled: true
+  method: "row_count"
+
+orchestration:
+  airflow:
+    dag_id: "risk_table1_bq_to_gcs"
+    schedule_interval: "0 6 * * *"
+    start_date: "2026-01-01"
+    retries: 2
+    retry_delay_minutes: 5
+    sla_minutes: 60
+    depends_on: []
+    tags: ["risk", "bigquery", "gcs", "daily"]
+    notify:
+      on_failure: { channel: "slack", target: "#risk-dataflow-alerts" }
