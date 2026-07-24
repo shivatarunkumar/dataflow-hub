@@ -27,6 +27,7 @@ from typing import Optional
 from apache_beam.metrics import MetricsFilter
 from apache_beam.options.pipeline_options import (GoogleCloudOptions,
                                                     PipelineOptions,
+                                                    StandardOptions,
                                                     WorkerOptions)
 from google.cloud import bigquery
 
@@ -225,18 +226,47 @@ def _run_and_reconcile(
 
 def _build_pipeline_options(config: schema.Config,
                              argv: list[str]) -> PipelineOptions:
+  """Maps run.* config fields onto Beam/Dataflow PipelineOptions. A field
+  set in config always wins over whatever argv supplied -- config is the
+  job's own declared intent; argv (e.g. --runner=DirectRunner for local
+  dev) only fills in what config leaves unset.
+  """
   options = PipelineOptions(argv)
+  run = config.run
+
   gcp_options = options.view_as(GoogleCloudOptions)
-  gcp_options.project = config.run.project
-  if config.run.region:
-    gcp_options.region = config.run.region
-  if config.run.temp_location:
-    gcp_options.temp_location = config.run.temp_location
-  if config.run.staging_location:
-    gcp_options.staging_location = config.run.staging_location
-  if config.run.service_account:
-    options.view_as(
-        WorkerOptions).service_account_email = config.run.service_account
+  gcp_options.project = run.project
+  if run.region:
+    gcp_options.region = run.region
+  if run.temp_location:
+    gcp_options.temp_location = run.temp_location
+  if run.staging_location:
+    gcp_options.staging_location = run.staging_location
+  if run.dataflow_kms_key:
+    gcp_options.dataflow_kms_key = run.dataflow_kms_key
+  if run.labels:
+    gcp_options.labels = [f"{k}={v}" for k, v in run.labels.items()]
+  if run.service_account:
+    # Beam defines service_account_email on GoogleCloudOptions, not
+    # WorkerOptions, despite it being worker-identity-related.
+    gcp_options.service_account_email = run.service_account
+
+  if run.runner:
+    options.view_as(StandardOptions).runner = run.runner
+
+  worker_options = options.view_as(WorkerOptions)
+  if run.num_workers is not None:
+    worker_options.num_workers = run.num_workers
+  if run.max_num_workers is not None:
+    worker_options.max_num_workers = run.max_num_workers
+  if run.machine_type:
+    worker_options.machine_type = run.machine_type
+  if run.disk_size_gb is not None:
+    worker_options.disk_size_gb = run.disk_size_gb
+  if run.use_public_ips is not None:
+    worker_options.use_public_ips = run.use_public_ips
+  if run.subnetwork:
+    worker_options.subnetwork = run.subnetwork
   return options
 
 

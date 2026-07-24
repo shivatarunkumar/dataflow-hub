@@ -33,12 +33,25 @@ class JobInfo:
 
 @dataclasses.dataclass
 class RunConfig:
-  """GCP execution context, as declared in ``run:``."""
+  """GCP execution context, as declared in ``run:``. Every optional field
+  maps 1:1 onto a Beam/Dataflow PipelineOptions field (see
+  entrypoint._build_pipeline_options) -- unset fields let the runner's own
+  default apply.
+  """
   project: str
   region: Optional[str] = None
   service_account: Optional[str] = None
   temp_location: Optional[str] = None
   staging_location: Optional[str] = None
+  runner: Optional[str] = None  # "DirectRunner" | "DataflowRunner" | ...
+  num_workers: Optional[int] = None
+  max_num_workers: Optional[int] = None
+  machine_type: Optional[str] = None
+  disk_size_gb: Optional[int] = None
+  use_public_ips: Optional[bool] = None
+  subnetwork: Optional[str] = None
+  dataflow_kms_key: Optional[str] = None
+  labels: dict[str, str] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass

@@ -1,0 +1,254 @@
+# Job config template -- every field the framework understands.
+#
+# How to use this file:
+#   1. Copy it to configs/<env>/<team>_jobs/<job_name>.yaml.
+#   2. Delete whichever alternative you don't need in each "choose one"
+#      block (source.bigquery vs source.gcs, target.gcs vs target.bigquery,
+#      and exactly one load_pattern.<type> block).
+#   3. Delete any OPTIONAL field you don't want to override -- every
+#      OPTIONAL field's default is shown; you only need to set fields
+#      whose default doesn't fit.
+#   4. This file itself is never read by the pipeline -- it doesn't sit
+#      under a <team>_jobs/ directory, so config/loader.py and
+#      tooling/generate_dag_manifest.py both skip it.
+#
+# Full field-by-field prose reference: dataflow/docs/config-reference.md
+# Source of truth for every field: dataflow_framework/src/main/config/schema.py
+# and dataflow_framework/src/main/config/loader.py.
+
+version: 1  # REQUIRED. Config schema version -- currently always 1.
+
+# ---------------------------------------------------------------------------
+# job: identity of this job. Not globally unique across config revisions --
+# see dataflow/docs/data-model.md for how job_id (not job_name) is the real
+# primary key in tracking tables.
+# ---------------------------------------------------------------------------
+job:
+  name: "team_table_source_to_target"  # REQUIRED. Stable identity across revisions.
+  owner: "your-team"                   # OPTIONAL. Default: null.
+  description: "What this job does and why."  # OPTIONAL. Default: null.
+
+# ---------------------------------------------------------------------------
+# run: GCP execution context. Maps directly onto Beam/Dataflow PipelineOptions.
+# region/temp_location/staging_location are usually inherited from
+# configs/<env>/<env>.yaml's defaults.run block -- only set here to override.
+# ---------------------------------------------------------------------------
+run:
+  project: "your-gcp-project"          # REQUIRED.
+  service_account: "job-sa@your-gcp-project.iam.gserviceaccount.com"  # OPTIONAL. Default: null (uses the runner's default SA).
+  region: "us-central1"                # OPTIONAL. Default: null / env default.
+  temp_location: "gs://your-bucket/tmp"       # OPTIONAL. Default: null / env default.
+  staging_location: "gs://your-bucket/staging"  # OPTIONAL. Default: null / env default.
+  runner: "DataflowRunner"             # OPTIONAL. Default: null (falls back to whatever --runner=... argv/CLI passes).
+                                        # Setting it here always wins over argv -- useful so a prod config never
+                                        # accidentally runs on DirectRunner just because --runner was omitted.
+  num_workers: 2                       # OPTIONAL. Initial worker count. Default: null (Dataflow service default).
+  max_num_workers: 10                  # OPTIONAL. Autoscaling ceiling. Default: null (Dataflow service default).
+  machine_type: "n1-standard-4"        # OPTIONAL. Default: null (Dataflow service default).
+  disk_size_gb: 50                     # OPTIONAL. Per-worker disk size. Default: null (Dataflow service default).
+  use_public_ips: false                # OPTIONAL. Default: null (Dataflow service default, currently true).
+  subnetwork: "regions/us-central1/subnetworks/your-subnet"  # OPTIONAL. Default: null. Full URL also accepted.
+  dataflow_kms_key: "projects/your-project/locations/us-central1/keyRings/your-ring/cryptoKeys/your-key"
+    # OPTIONAL. Default: null. CMEK for Dataflow's GBK/state operations.
+  labels:                              # OPTIONAL. Default: {}. Applied to the Dataflow job for cost/ownership tracking.
+    team: "your-team"
+    environment: "int"
+
+# ---------------------------------------------------------------------------
+# tracking: where THIS job's own job_metadata/job_runs/control_rule_results
+# tables live. Never a shared central dataset -- every team owns their own.
+# See dataflow/docs/data-model.md for the full three-table schema + DDL.
+# ---------------------------------------------------------------------------
+tracking:
+  dataset: "your_team_audit"           # REQUIRED. No framework-wide default -- must be explicit.
+  project: "your-gcp-project"          # OPTIONAL. Default: falls back to run.project.
+  metadata_table: "job_metadata"       # OPTIONAL. Default: "job_metadata".
+  audit_table: "job_runs"              # OPTIONAL. Default: "job_runs".
+  control_table: "control_rule_results"  # OPTIONAL. Default: "control_rule_results".
+  auto_create_tables: true             # OPTIONAL. Default: true. Runs CREATE TABLE IF NOT EXISTS on every launch.
+
+# ---------------------------------------------------------------------------
+# source: CHOOSE ONE of bigquery / gcs, matching source.type. Registry:
+# dataflow_framework/src/main/sources/registry.py.
+# ---------------------------------------------------------------------------
+source:
+  type: "bigquery"  # REQUIRED. One of: "bigquery" | "gcs".
+
+  # --- Option A: type: "bigquery" ------------------------------------------
+  bigquery:
+    mode: "table"          # REQUIRED. One of: "table" | "query".
+    # -- mode: "table" fields (mutually exclusive with sql_query below) --
+    table_ref: "project.dataset.table"   # REQUIRED if mode=="table".
+    row_restriction: "status != 'CANCELLED'"  # OPTIONAL. SQL predicate pushed to Storage Read API. Default: null.
+    selected_fields: ["col_a", "col_b", "col_c"]  # OPTIONAL. Column pushdown. Default: [] (all columns).
+    # -- mode: "query" field (use instead of table_ref/row_restriction/selected_fields) --
+    # sql_query: "SELECT * FROM `project.dataset.table` WHERE ..."  # REQUIRED if mode=="query".
+
+  # --- Option B: type: "gcs" (delete the bigquery block above if using this) --
+  # gcs:
+  #   input_path: "gs://your-bucket/inbound/*.csv"  # REQUIRED. Glob pattern.
+  #   format: "csv"                # OPTIONAL. One of: "csv" | "parquet". Default: "csv".
+  #   csv:                         # Only used when format=="csv".
+  #     delimiter: ","             # OPTIONAL. Default: ",".
+  #     has_header: true           # OPTIONAL. Default: true. Set false if the source file has no header row.
+  #   schema:
+  #     source: "explicit"         # OPTIONAL. One of: "explicit" | "infer". Default: "explicit".
+  #     explicit_schema:           # REQUIRED for csv when source=="explicit" -- column order = parse order.
+  #       - { name: "col_a", type: "STRING" }
+  #       - { name: "col_b", type: "FLOAT" }
+
+# ---------------------------------------------------------------------------
+# transformations: OPTIONAL ordered list. Default: []. Each entry's `type`
+# picks the transform (registry: dataflow_framework/src/main/transforms/registry.py).
+# A transform that raises fails the whole run -- see docs/config-reference.md.
+# Include as many entries, of any of these 3 types, as needed, in order.
+# ---------------------------------------------------------------------------
+transformations:
+  - type: "rename"          # Renames a column.
+    column: "old_column_name"  # REQUIRED. Source column name.
+    to: "new_column_name"      # REQUIRED. Destination column name.
+
+  - type: "cast"             # Casts a column's value type.
+    column: "amount"           # REQUIRED.
+    to_type: "float"           # REQUIRED. One of: string | int | float | bool | date.
+
+  - type: "derive"           # Computes a new/overwritten column from an expression.
+    column: "derived_column"   # REQUIRED. Column written with the result.
+    expression: "upper(concat(first_name, ' ', last_name))"  # REQUIRED.
+    # simpleeval expression (whitelist-based, no builtins/attribute access).
+    # Row fields are available as names. Helper functions: date(), upper(),
+    # lower(), concat(), abs(), round() -- e.g. date(order_ts), not order_ts.date().
+
+# ---------------------------------------------------------------------------
+# target: CHOOSE ONE of gcs / bigquery, matching target.type. Registry:
+# dataflow_framework/src/main/targets/registry.py.
+# ---------------------------------------------------------------------------
+target:
+  type: "gcs"  # REQUIRED. One of: "gcs" | "bigquery".
+
+  # --- Option A: type: "gcs" -------------------------------------------------
+  gcs:
+    output_path: "gs://your-bucket/outbound/"  # REQUIRED.
+    format: "csv"               # OPTIONAL. One of: "csv" | "parquet". Default: "csv".
+    csv:                         # Only used when format=="csv".
+      delimiter: ","             # OPTIONAL. Default: ",".
+    # header/trailer only apply to format=="csv" -- parquet is self-describing
+    # via its embedded schema and rejects header.enabled/trailer.enabled.
+    header:
+      enabled: true               # OPTIONAL. Default: false.
+      placement: "same_file"      # OPTIONAL. One of: "same_file" | "separate_file". Default: "same_file".
+      separate_file_suffix: "_header"  # OPTIONAL. Used only when placement=="separate_file". Default: "_header".
+      include_column_names: true  # OPTIONAL. Default: true. Emits a column-name line.
+      custom_lines:                # OPTIONAL. Default: []. Jinja-rendered with job_name, run_id,
+        - "EXTRACT_DATE={{ run_date }}"          # extract_window_start/end, run_date.
+        - "SOURCE=bigquery:project.dataset.table"
+    trailer:
+      enabled: true                # OPTIONAL. Default: false.
+      placement: "separate_file"   # OPTIONAL. One of: "same_file" | "separate_file". Default: "same_file".
+      separate_file_suffix: "_trailer"  # OPTIONAL. Used only when placement=="separate_file". Default: "_trailer".
+      template: "TRL|{{ record_count }}|{{ job_name }}|{{ extract_window_start }}|{{ extract_window_end }}"
+      # REQUIRED if enabled==true. Jinja-rendered; record_count is the actual
+      # written row count (see dataflow/docs/reconciliation.md for timing).
+      # Also available: job_name, run_id, extract_window_start/end, run_date.
+    schema:
+      source: "infer_from_source"  # OPTIONAL. One of: "infer_from_source" | "explicit". Default: "infer_from_source".
+      explicit_schema:              # Only used when source=="explicit".
+        - { name: "col_a", type: "STRING" }
+        - { name: "col_b", type: "FLOAT" }
+    naming:
+      shard_template: "W-P-SS-of-NN"  # OPTIONAL. Default: "W-P-SS-of-NN" (Beam's standard shard template).
+      file_prefix: "part"             # OPTIONAL. Default: "part".
+
+  # --- Option B: type: "bigquery" (delete the gcs block above if using this) --
+  # bigquery:
+  #   table_ref: "project.dataset.table"    # REQUIRED.
+  #   write_disposition: "WRITE_APPEND"     # OPTIONAL. One of: WRITE_APPEND | WRITE_TRUNCATE | WRITE_EMPTY. Default: "WRITE_APPEND".
+  #   create_disposition: "CREATE_IF_NEEDED"  # OPTIONAL. One of: CREATE_IF_NEEDED | CREATE_NEVER. Default: "CREATE_IF_NEEDED".
+  #   schema:
+  #     source: "infer_from_source"   # OPTIONAL. One of: "infer_from_source" | "explicit". Default: "infer_from_source".
+  #     explicit_schema:               # Only used when source=="explicit".
+  #       - { name: "col_a", type: "STRING" }
+  #   # Quarantined rows go to a sibling "<table_ref>_quarantine" table, auto-created.
+
+# ---------------------------------------------------------------------------
+# load_pattern: CHOOSE ONE type and its matching nested block. Registry:
+# dataflow_framework/src/main/load_pattern/registry.py.
+# ---------------------------------------------------------------------------
+load_pattern:
+  type: "full"  # REQUIRED. One of: full | date_range | relative_offset | monthly | incremental.
+
+  # --- type: "full" -- no params needed, reads everything. -------------------
+  # (no nested key required)
+
+  # --- type: "date_range" -----------------------------------------------------
+  # date_range:
+  #   column: "order_ts"        # REQUIRED. Column the window filter applies to.
+  #   start_date: "2026-06-01"  # REQUIRED. Inclusive.
+  #   end_date: "2026-06-30"    # REQUIRED. Inclusive.
+
+  # --- type: "relative_offset" -- generalized T-N (T-1, T-2, ...) ------------
+  # relative_offset:
+  #   column: "order_ts"   # REQUIRED.
+  #   offset_days: 1       # REQUIRED. 1 = T-1 (yesterday), 2 = T-2, etc.
+
+  # --- type: "monthly" -- extract an entire calendar month -------------------
+  # monthly:
+  #   column: "order_ts"   # REQUIRED.
+  #   month: "previous"    # OPTIONAL. One of: "previous" | "current" | "YYYY-MM". Default: "previous".
+
+  # --- type: "incremental" (BETA -- see docs/config-reference.md) ------------
+  # incremental:
+  #   watermark_column: "updated_at"   # REQUIRED.
+  #   initial_watermark: "2026-01-01T00:00:00"  # REQUIRED for the first-ever run only
+  #     # (resumes from the last successful run's persisted watermark thereafter).
+
+# ---------------------------------------------------------------------------
+# controls: OPTIONAL data-quality rules. Default: on_failure="quarantine",
+# rules=[]. Registry: dataflow_framework/src/main/controls/registry.py.
+# Router routes each row to the WORST severity among its failed rules.
+# ---------------------------------------------------------------------------
+controls:
+  on_failure: "quarantine"  # OPTIONAL. Fallback severity for rules without their own. Default: "quarantine".
+  rules:
+    - name: "customer_id_must_be_string"  # REQUIRED. Unique label for this rule.
+      column: "customer_id"                # REQUIRED (column this rule checks).
+      rule_type: "type_check"              # REQUIRED. One of: type_check | not_null | regex.
+      expected_type: "string"              # REQUIRED for type_check. One of: string|int|float|bool|date.
+      severity: "fail"                     # OPTIONAL. One of: fail | warn | quarantine. Default: controls.on_failure.
+
+    - name: "order_id_not_null"
+      column: "order_id"
+      rule_type: "not_null"   # No extra params.
+      severity: "fail"
+
+    - name: "sku_matches_format"
+      column: "sku"
+      rule_type: "regex"
+      pattern: "^[A-Z]{3}-\\d{4}$"  # REQUIRED for regex. Must fullmatch str(value).
+      severity: "warn"
+
+# ---------------------------------------------------------------------------
+# reconciliation: OPTIONAL. Default: enabled=true, method="row_count".
+# See dataflow/docs/reconciliation.md for what each check does.
+# ---------------------------------------------------------------------------
+reconciliation:
+  enabled: true        # OPTIONAL. Default: true.
+  method: "row_count"  # OPTIONAL. Only "row_count" is implemented -- "checksum" is rejected (Phase 2). Default: "row_count".
+
+# ---------------------------------------------------------------------------
+# orchestration.airflow: OPTIONAL. Default: null (job has no DAG -- not
+# picked up by tooling/generate_dag_manifest.py at all). Never read by the
+# pipeline itself at run time -- see dataflow/docs/airflow-orchestration.md.
+# ---------------------------------------------------------------------------
+orchestration:
+  airflow:
+    dag_id: "team_table_source_to_target"  # OPTIONAL. Default: job.name.
+    schedule_interval: "0 6 * * *"          # OPTIONAL. Cron expr, or null for manual-trigger only. Default: null.
+    start_date: "2026-01-01"                # OPTIONAL. Default: null.
+    retries: 2                               # OPTIONAL. Default: 0.
+    retry_delay_minutes: 5                   # OPTIONAL. Default: 5.
+    sla_minutes: 60                          # OPTIONAL. Default: null.
+    depends_on: []                            # OPTIONAL. job_name(s) that must complete first. Default: [].
+    tags: ["team", "bigquery", "gcs", "daily"]  # OPTIONAL. Default: [].
+    notify:
+      on_failure: { channel: "slack", target: "#team-dataflow-alerts" }  # OPTIONAL. Default: null.

@@ -26,8 +26,22 @@ defaults:
 data-model.md), `owner`, `description`.
 
 ### `run`
-`project`, `region`, `service_account`, `temp_location`, `staging_location`
--- map directly onto standard Beam/Dataflow `PipelineOptions`.
+Every field maps directly onto standard Beam/Dataflow `PipelineOptions`
+(see `entrypoint._build_pipeline_options`) -- unset fields let the runner's
+own default apply. A field set here always wins over the equivalent
+`--flag` passed via argv (e.g. `--runner=DirectRunner`), so a job's
+declared config can't be silently overridden by whatever happened to be on
+the launch command line.
+
+`project` (required), `region`, `service_account`, `temp_location`,
+`staging_location` -- the original core set.
+
+Worker/execution tuning: `runner` (`"DirectRunner"` | `"DataflowRunner"` |
+...), `num_workers`, `max_num_workers`, `machine_type`, `disk_size_gb`,
+`use_public_ips` (bool), `subnetwork` (e.g.
+`regions/REGION/subnetworks/NAME`), `dataflow_kms_key` (CMEK for Dataflow's
+GBK/state operations), `labels` (a `key: value` map applied to the
+Dataflow job for cost/ownership tracking).
 
 ### `tracking`
 Where **this job's own** audit/control/metadata tables live -- not a
